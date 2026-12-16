@@ -1,0 +1,14 @@
+import jwt as jwt
+import jwt show JwtClaims, JwtVerifyOptions
+
+fn main() {
+    let secret = "example-signing-secret"
+    let claims = JwtClaims().withSub("user_42").withIss("api.pace.dev").withExpiresIn(3600).withClaim("role", "admin")
+
+    let token = jwt.sign(claims, secret)!
+    println("Signed JWT: ${token}")
+
+    let opts = JwtVerifyOptions().withIssuer("api.pace.dev")
+    let verified = jwt.verify(token, secret, opts)!
+    println("Verified sub=${verified.claims.sub ?? ""}, role=${verified.claims.getString("role") ?? ""}")
+}

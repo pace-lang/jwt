@@ -1,0 +1,9 @@
+[package]
+name = "jwt_example"
+version = "0.1.0"
+
+[environment]
+sdk = ">=0.2.0"
+
+[dependencies]
+jwt = { path = ".." }

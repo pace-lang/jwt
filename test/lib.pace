@@ -1,0 +1,88 @@
+import jwt as jwt
+import jwt show JwtClaims, JwtVerifyOptions
+import std.encoding as encoding
+
+fn main() {
+    test("jwt sign and verify round-trip with registered and custom claims", () => {
+        let secret = "pace-test-secret-key-256"
+        let claims = JwtClaims().withSub("user_42").withIss("api.pace.dev").withAud("web").withIat(1700000000).withNbf(1700000000).withExp(1700003600).withJti("tok-001").withClaim("role", "admin").withClaim("level", 5).withClaim("active", true)
+
+        let token = jwt.sign(claims, secret, "key-1")!
+        let opts = JwtVerifyOptions().withIssuer("api.pace.dev").withAudience("web").withSubject("user_42").withNow(1700001000)
+
+        let verified = jwt.verify(token, secret, opts)!
+        assertEq(verified.header.alg, "HS256")
+        assertEq(verified.header.typ, "JWT")
+        assertEq(verified.header.kid ?? "", "key-1")
+        assertEq(verified.claims.sub ?? "", "user_42")
+        assertEq(verified.claims.iss ?? "", "api.pace.dev")
+        assertEq(verified.claims.aud ?? "", "web")
+        assertEq(verified.claims.jti ?? "", "tok-001")
+        assertEq(verified.claims.exp ?? 0, 1700003600)
+        assertEq(verified.claims.getString("role") ?? "", "admin")
+        assertEq(verified.claims.getInt("level") ?? 0, 5)
+        assertTrue(verified.claims.getBool("active") ?? false)
+    })
+
+    test("jwt RFC 7519 standard HS256 vector verification", () => {
+        // Standard jwt.io HS256 vector: {"alg":"HS256","typ":"JWT"}.{"sub":"1234567890","name":"John Doe","iat":1516239022}
+        let rfcToken = "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJzdWIiOiIxMjM0NTY3ODkwIiwibmFtZSI6IkpvaG4gRG9lIiwiaWF0IjoxNTE2MjM5MDIyfQ.SflKxwRJSMeKKF2QT4fwpMeJf36POk6yJV_adQssw5c"
+        let tok = jwt.verify(rfcToken, "your-256-bit-secret")!
+        assertEq(tok.claims.sub ?? "", "1234567890")
+        assertEq(tok.claims.getString("name") ?? "", "John Doe")
+        assertEq(tok.claims.iat ?? 0, 1516239022)
+        assertErr(jwt.verify(rfcToken, "wrong-secret"))
+    })
+
+    test("jwt expiration, nbf, leeway, and claim mismatches", () => {
+        let secret = "skew-secret"
+        let claims = JwtClaims().withIss("auth").withNbf(1000).withExp(2000)
+        let token = jwt.sign(claims, secret)!
+
+        // Expired at t=2000
+        assertErr(jwt.verify(token, secret, JwtVerifyOptions().withNow(2000)))
+
+        // Allowed with leeway=10 at t=2005
+        assertOk(jwt.verify(token, secret, JwtVerifyOptions().withNow(2005).withLeeway(10)))
+
+        // Disabled exp check allows expired token
+        assertOk(jwt.verify(token, secret, JwtVerifyOptions().withNow(5000).withValidateExp(false)))
+
+        // Not yet valid at t=995
+        assertErr(jwt.verify(token, secret, JwtVerifyOptions().withNow(995)))
+
+        // Allowed with leeway=10 at t=995
+        assertOk(jwt.verify(token, secret, JwtVerifyOptions().withNow(995).withLeeway(10)))
+
+        // Claim mismatches
+        assertErr(jwt.verify(token, secret, JwtVerifyOptions().withNow(1500).withIssuer("other")))
+        assertErr(jwt.verify(token, secret, JwtVerifyOptions().withNow(1500).withAudience("missing")))
+        assertErr(jwt.verify(token, secret, JwtVerifyOptions().withNow(1500).withSubject("missing")))
+    })
+
+    test("jwt rejects alg=none, tampered tokens, empty secrets, and malformed input", () => {
+        let secret = "my-secret"
+        let token = jwt.sign(JwtClaims().withSub("u1"), secret)!
+        let parts = token.split(".")
+        assertEq(parts.len, 3)
+
+        // Tampered payload
+        let fakePayload = encoding.base64UrlEncode(Bytes.fromString("{\"sub\":\"admin\"}"), false)
+        assertErr(jwt.verify("${parts[0]}.${fakePayload}.${parts[2]}", secret))
+
+        // alg=none attack
+        let noneHdr = encoding.base64UrlEncode(Bytes.fromString("{\"alg\":\"none\",\"typ\":\"JWT\"}"), false)
+        assertErr(jwt.verify("${noneHdr}.${parts[1]}.", secret))
+
+        // decodeUnverified still inspects header & claims
+        let unverified = jwt.decodeUnverified("${noneHdr}.${parts[1]}.")!
+        assertEq(unverified.header.alg, "none")
+        assertEq(unverified.claims.sub ?? "", "u1")
+
+        // Empty secrets & malformed tokens
+        assertErr(jwt.sign(JwtClaims(), ""))
+        assertErr(jwt.verify(token, ""))
+        assertErr(jwt.verify("not.a.valid.jwt.token", secret))
+        assertErr(jwt.verify("onlytwo.parts", secret))
+    })
+}
