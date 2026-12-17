@@ -1,5 +1,5 @@
 import jwt as jwt
-import jwt show JwtClaims, JwtVerifyOptions
+import jwt { JwtClaims, JwtVerifyOptions }
 
 fn main() {
     test("example uses jwt", () => {

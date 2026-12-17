@@ -12,7 +12,7 @@ pace add jwt
 
 ```pace
 import jwt as jwt
-import jwt show JwtClaims, JwtVerifyOptions
+import jwt { JwtClaims, JwtVerifyOptions }
 
 fn main() {
     let secret = "super-secret-signing-key"
@@ -42,9 +42,10 @@ fn main() {
 
 ### Classes
 - `JwtHeader` — `alg`, `typ`, `kid`.
-- `JwtClaims` — Registered fields (`sub`, `iss`, `aud`, `exp`, `nbf`, `iat`, `jti`), `.withSub()`, `.withIss()`, `.withAud()`, `.withExp()`, `.withExpiresIn(seconds)`, `.withNbf()`, `.withIat()`, `.withJti()`, `.withClaim(k, v)`, `.getString(k)`, `.getInt(k)`, `.getBool(k)`, `.get(k)`.
+- `JwtClaims` — Registered fields (`sub`, `iss`, `aud`, `exp`, `nbf`, `iat`, `jti`), `.withSub()`, `.withIss()`, `.withAud()`, `.withExp()`, `.withExpiresIn(seconds)`, `.withNbf()`, `.withIat()`, `.withJti()`, `.withClaim(k, v)`, `.getString(k)`, `.getInt(k)`, `.getFloat(k)`, `.getBool(k)`, `.get(k)`.
 - `JwtVerifyOptions` — `.withLeeway(seconds)`, `.withIssuer(iss)`, `.withAudience(aud)`, `.withSubject(sub)`, `.withValidateExp(bool)`, `.withValidateNbf(bool)`, `.withNow(epochSeconds)`.
-- `JwtToken` — `header`, `claims`, `rawHeader`, `rawPayload`, `signature`.
+- `JwtToken` — `header`, `claims`, `rawHeader`, `rawPayload`, `signature`, `.isExpired(nowSeconds?, leewaySeconds?)`, `.expiresIn(nowSeconds?)`.
+- `JwtStringExt` (`import jwt { JwtStringExt }`) — `.decodeJwtUnverified()`, `.verifyJwt(secret, options?)`, `.verifyJwtBytes(secret, options?)`.
 
 ## Local Development
 

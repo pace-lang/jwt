@@ -3,11 +3,11 @@
 import std.crypto as crypto
 import std.encoding as encoding
 import std.json as json
-import std.json show JsonValue
+import std.json { JsonValue }
 import std.time as time
 
 /// Parsed JWT JOSE header.
-class JwtHeader {
+export class JwtHeader {
     var alg: string
     var typ: string
     var kid: string?
@@ -20,7 +20,7 @@ class JwtHeader {
 }
 
 /// JWT registered and custom claims.
-class JwtClaims {
+export class JwtClaims {
     var sub: string?
     var iss: string?
     var aud: string?
@@ -118,30 +118,43 @@ class JwtClaims {
         return self.custom.get(key)?.asBool()
     }
 
+    /// Returns a floating-point claim value or `null`.
+    fn getFloat(key: string) -> float? {
+        return self.custom.get(key)?.asFloat()
+    }
+
     /// Serializes all claims (registered + custom) into a JSON object `JsonValue`.
     fn toJson() -> JsonValue {
         let obj = self.custom.clone()
+
         if self.sub != null {
             let _ = obj.set("sub", self.sub!)
         }
+
         if self.iss != null {
             let _ = obj.set("iss", self.iss!)
         }
+
         if self.aud != null {
             let _ = obj.set("aud", self.aud!)
         }
+
         if self.exp != null {
             let _ = obj.set("exp", self.exp!)
         }
+
         if self.nbf != null {
             let _ = obj.set("nbf", self.nbf!)
         }
+
         if self.iat != null {
             let _ = obj.set("iat", self.iat!)
         }
+
         if self.jti != null {
             let _ = obj.set("jti", self.jti!)
         }
+
         return obj
     }
 
@@ -150,66 +163,91 @@ class JwtClaims {
         if !v.isObject() {
             return error("JWT payload must be a JSON object")
         }
+
         let c = JwtClaims()
         c.custom = v.clone()
         let subVal = v.get("sub")
+
         if subVal != null {
             if !subVal!.isString() {
                 return error("JWT 'sub' claim must be a string")
             }
+
             c.sub = subVal!.asString()
         }
+
         let issVal = v.get("iss")
+
         if issVal != null {
             if !issVal!.isString() {
                 return error("JWT 'iss' claim must be a string")
             }
+
             c.iss = issVal!.asString()
         }
+
         let audVal = v.get("aud")
+
         if audVal != null {
             if !audVal!.isString() {
                 return error("JWT 'aud' claim must be a string")
             }
+
             c.aud = audVal!.asString()
         }
+
         let expVal = v.get("exp")
+
         if expVal != null {
             let expInt = expVal!.asInt()
+
             if expInt == null {
                 return error("JWT 'exp' claim must be an integer")
             }
+
             c.exp = expInt
         }
+
         let nbfVal = v.get("nbf")
+
         if nbfVal != null {
             let nbfInt = nbfVal!.asInt()
+
             if nbfInt == null {
                 return error("JWT 'nbf' claim must be an integer")
             }
+
             c.nbf = nbfInt
         }
+
         let iatVal = v.get("iat")
+
         if iatVal != null {
             let iatInt = iatVal!.asInt()
+
             if iatInt == null {
                 return error("JWT 'iat' claim must be an integer")
             }
+
             c.iat = iatInt
         }
+
         let jtiVal = v.get("jti")
+
         if jtiVal != null {
             if !jtiVal!.isString() {
                 return error("JWT 'jti' claim must be a string")
             }
+
             c.jti = jtiVal!.asString()
         }
+
         return ok(c)
     }
 }
 
 /// Options controlling JWT verification and registered claim checks.
-class JwtVerifyOptions {
+export class JwtVerifyOptions {
     var leewaySeconds: int
     var expectedIss: string?
     var expectedAud: string?
@@ -273,7 +311,7 @@ class JwtVerifyOptions {
 }
 
 /// A decoded (and optionally verified) JWT token.
-class JwtToken {
+export class JwtToken {
     var header: JwtHeader
     var claims: JwtClaims
     var rawHeader: string
@@ -287,48 +325,86 @@ class JwtToken {
         self.rawPayload = rawPayload
         self.signature = signature
     }
+
+    /// Returns `true` if the token has an `exp` claim that has passed as of `nowSeconds` (default: current time).
+    fn isExpired(nowSeconds: int? = null, leewaySeconds: int = 0) -> bool {
+        if self.claims.exp == null {
+            return false
+        }
+
+        let now = nowSeconds ?? time.nowSeconds()
+
+        let leeway = if leewaySeconds < 0 {
+            0
+        } else {
+            leewaySeconds
+        }
+
+        return now - leeway >= self.claims.exp!
+    }
+
+    /// Returns seconds remaining until `exp`, or `null` if no `exp` claim is present.
+    fn expiresIn(nowSeconds: int? = null) -> int? {
+        if self.claims.exp == null {
+            return null
+        }
+
+        let now = nowSeconds ?? time.nowSeconds()
+        return self.claims.exp! - now
+    }
 }
 
-private fn _parseHeader(rawB64: string) -> Result<JwtHeader, string> {
+fn _parseHeader(rawB64: string) -> Result<JwtHeader, string> {
     let hdrBytes = encoding.base64UrlDecode(rawB64)?
     let hdrJson = json.parse(hdrBytes.toString())?
+
     if !hdrJson.isObject() {
         return error("JWT header must be a JSON object")
     }
+
     let algVal = hdrJson.get("alg")
+
     if algVal == null || !algVal!.isString() {
         return error("JWT header missing string 'alg'")
     }
+
     let typVal = hdrJson.get("typ")
+
     let typStr = if typVal != null && typVal!.isString() {
         typVal!.asString()!
     } else {
         "JWT"
     }
+
     let kidVal = hdrJson.get("kid")
     var kidStr: string? = null
+
     if kidVal != null && kidVal!.isString() {
         kidStr = kidVal!.asString()
     }
+
     return ok(JwtHeader(algVal!.asString()!, typStr, kidStr))
 }
 
 /// Signs `claims` with `HS256` using UTF-8 `secret` and optional `kid` header.
-fn sign(claims: JwtClaims, secret: string, kid: string? = null) -> Result<string, string> {
+export fn sign(claims: JwtClaims, secret: string, kid: string? = null) -> Result<string, string> {
     return signBytes(claims, Bytes.fromString(secret), kid)
 }
 
 /// Signs `claims` with `HS256` using raw key `secret` bytes and optional `kid` header.
-fn signBytes(claims: JwtClaims, secret: Bytes, kid: string? = null) -> Result<string, string> {
+export fn signBytes(claims: JwtClaims, secret: Bytes, kid: string? = null) -> Result<string, string> {
     if secret.len == 0 {
         return error("JWT signing secret must not be empty")
     }
+
     let hdrObj = json.object()
     let _ = hdrObj.set("alg", "HS256")
     let _ = hdrObj.set("typ", "JWT")
+
     if kid != null {
         let _ = hdrObj.set("kid", kid!)
     }
+
     let hdrB64 = encoding.base64UrlEncode(Bytes.fromString(json.encode(hdrObj)), false)
     let payloadB64 = encoding.base64UrlEncode(Bytes.fromString(json.encode(claims.toJson())), false)
     let signingInput = "${hdrB64}.${payloadB64}"
@@ -338,14 +414,17 @@ fn signBytes(claims: JwtClaims, secret: Bytes, kid: string? = null) -> Result<st
 }
 
 /// Decodes a JWT without verifying its signature or timestamp claims.
-fn decodeUnverified(token: string) -> Result<JwtToken, string> {
+export fn decodeUnverified(token: string) -> Result<JwtToken, string> {
     let parts = token.trim().split(".")
+
     if parts.len != 3 {
         return error("Invalid JWT format: expected 3 dot-separated segments")
     }
+
     if parts[0].byteLen == 0 || parts[1].byteLen == 0 {
         return error("Invalid JWT format: empty header or payload segment")
     }
+
     let header = _parseHeader(parts[0])?
     let payloadBytes = encoding.base64UrlDecode(parts[1])?
     let payloadJson = json.parse(payloadBytes.toString())?
@@ -355,53 +434,84 @@ fn decodeUnverified(token: string) -> Result<JwtToken, string> {
 }
 
 /// Verifies an `HS256` JWT using UTF-8 `secret` and validates claims according to `options`.
-fn verify(token: string, secret: string, options: JwtVerifyOptions = JwtVerifyOptions()) -> Result<JwtToken, string> {
+export fn verify(token: string, secret: string, options: JwtVerifyOptions = JwtVerifyOptions()) -> Result<JwtToken, string> {
     return verifyBytes(token, Bytes.fromString(secret), options)
 }
 
 /// Verifies an `HS256` JWT using raw key `secret` bytes and validates claims according to `options`.
-fn verifyBytes(token: string, secret: Bytes, options: JwtVerifyOptions = JwtVerifyOptions()) -> Result<JwtToken, string> {
+export fn verifyBytes(token: string, secret: Bytes, options: JwtVerifyOptions = JwtVerifyOptions()) -> Result<JwtToken, string> {
     if secret.len == 0 {
         return error("JWT verification secret must not be empty")
     }
+
     let decoded = decodeUnverified(token)?
+
     if decoded.header.alg != "HS256" {
         return error("Unsupported JWT algorithm '${decoded.header.alg}': expected 'HS256'")
     }
+
     let signingInput = "${decoded.rawHeader}.${decoded.rawPayload}"
+
     if !crypto.hmacSha256Verify(secret, Bytes.fromString(signingInput), decoded.signature) {
         return error("Invalid JWT signature")
     }
+
     let now = options.nowSeconds ?? time.nowSeconds()
+
     let leeway = if options.leewaySeconds < 0 {
         0
     } else {
         options.leewaySeconds
     }
+
     if options.validateExp && decoded.claims.exp != null {
         if now - leeway >= decoded.claims.exp! {
             return error("JWT token has expired")
         }
     }
+
     if options.validateNbf && decoded.claims.nbf != null {
         if now + leeway < decoded.claims.nbf! {
             return error("JWT token is not yet valid (nbf)")
         }
     }
+
     if options.expectedIss != null {
         if decoded.claims.iss == null || decoded.claims.iss! != options.expectedIss! {
             return error("JWT 'iss' claim mismatch")
         }
     }
+
     if options.expectedAud != null {
         if decoded.claims.aud == null || decoded.claims.aud! != options.expectedAud! {
             return error("JWT 'aud' claim mismatch")
         }
     }
+
     if options.expectedSub != null {
         if decoded.claims.sub == null || decoded.claims.sub! != options.expectedSub! {
             return error("JWT 'sub' claim mismatch")
         }
     }
+
     return ok(decoded)
+}
+
+/// JWT decoding and verification extensions on `string`.
+export extension JwtStringExt on string {
+
+    /// Decodes this string as a JWT without verifying its signature or timestamp claims.
+    fn decodeJwtUnverified() -> Result<JwtToken, string> {
+        return decodeUnverified(self)
+    }
+
+    /// Verifies this string as an `HS256` JWT using UTF-8 `secret` and `options`.
+    fn verifyJwt(secret: string, options: JwtVerifyOptions = JwtVerifyOptions()) -> Result<JwtToken, string> {
+        return verify(self, secret, options)
+    }
+
+    /// Verifies this string as an `HS256` JWT using raw key `secret` bytes and `options`.
+    fn verifyJwtBytes(secret: Bytes, options: JwtVerifyOptions = JwtVerifyOptions()) -> Result<JwtToken, string> {
+        return verifyBytes(self, secret, options)
+    }
 }

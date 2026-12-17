@@ -1,5 +1,5 @@
 import jwt as jwt
-import jwt show JwtClaims, JwtVerifyOptions
+import jwt { JwtClaims, JwtVerifyOptions, JwtStringExt }
 import std.encoding as encoding
 
 fn main() {
@@ -84,5 +84,25 @@ fn main() {
         assertErr(jwt.verify(token, ""))
         assertErr(jwt.verify("not.a.valid.jwt.token", secret))
         assertErr(jwt.verify("onlytwo.parts", secret))
+    })
+
+    test("JwtStringExt, getFloat, isExpired, and expiresIn", () => {
+        let secret = "ext-secret"
+        let claims = JwtClaims().withSub("u9").withExp(2000).withClaim("score", 3.5)
+        let token = jwt.sign(claims, secret)!
+
+        let decoded = token.decodeJwtUnverified()!
+        assertEq(decoded.claims.sub ?? "", "u9")
+        assertApproxEq(decoded.claims.getFloat("score") ?? 0.0, 3.5, 0.001)
+        assertFalse(decoded.isExpired(1500))
+        assertTrue(decoded.isExpired(2000))
+        assertFalse(decoded.isExpired(2005, 10))
+        assertEq(decoded.expiresIn(1500) ?? -1, 500)
+
+        let verified = token.verifyJwt(secret, JwtVerifyOptions().withNow(1500))!
+        assertEq(verified.claims.sub ?? "", "u9")
+
+        let verifiedBytes = token.verifyJwtBytes(Bytes.fromString(secret), JwtVerifyOptions().withNow(1500))!
+        assertEq(verifiedBytes.claims.sub ?? "", "u9")
     })
 }
