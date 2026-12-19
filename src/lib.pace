@@ -160,12 +160,22 @@ export class JwtClaims {
 
     /// Parses a `JwtClaims` from a JSON object `JsonValue`.
     static fn fromJson(v: JsonValue) -> Result<JwtClaims, string> {
+        return JwtClaims._fromJsonInternal(v, true)
+    }
+
+    static fn _fromJsonInternal(v: JsonValue, shouldClone: bool) -> Result<JwtClaims, string> {
         if !v.isObject() {
             return error("JWT payload must be a JSON object")
         }
 
         let c = JwtClaims()
-        c.custom = v.clone()
+
+        c.custom = if shouldClone {
+            v.clone()
+        } else {
+            v
+        }
+
         let subVal = v.get("sub")
 
         if subVal != null {
@@ -391,21 +401,24 @@ export fn sign(claims: JwtClaims, secret: string, kid: string? = null) -> Result
     return signBytes(claims, Bytes.fromString(secret), kid)
 }
 
+let _DEFAULT_HS256_HEADER_B64 = "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9"
+
 /// Signs `claims` with `HS256` using raw key `secret` bytes and optional `kid` header.
 export fn signBytes(claims: JwtClaims, secret: Bytes, kid: string? = null) -> Result<string, string> {
     if secret.len == 0 {
         return error("JWT signing secret must not be empty")
     }
 
-    let hdrObj = json.object()
-    let _ = hdrObj.set("alg", "HS256")
-    let _ = hdrObj.set("typ", "JWT")
-
-    if kid != null {
+    let hdrB64 = if kid == null {
+        _DEFAULT_HS256_HEADER_B64
+    } else {
+        let hdrObj = json.object()
+        let _ = hdrObj.set("alg", "HS256")
+        let _ = hdrObj.set("typ", "JWT")
         let _ = hdrObj.set("kid", kid!)
+        encoding.base64UrlEncode(Bytes.fromString(json.encode(hdrObj)), false)
     }
 
-    let hdrB64 = encoding.base64UrlEncode(Bytes.fromString(json.encode(hdrObj)), false)
     let payloadB64 = encoding.base64UrlEncode(Bytes.fromString(json.encode(claims.toJson())), false)
     let signingInput = "${hdrB64}.${payloadB64}"
     let sig = crypto.hmacSha256(secret, Bytes.fromString(signingInput))
@@ -413,8 +426,7 @@ export fn signBytes(claims: JwtClaims, secret: Bytes, kid: string? = null) -> Re
     return ok("${signingInput}.${sigB64}")
 }
 
-/// Decodes a JWT without verifying its signature or timestamp claims.
-export fn decodeUnverified(token: string) -> Result<JwtToken, string> {
+fn _splitJwt(token: string) -> Result<List<string>, string> {
     let parts = token.trim().split(".")
 
     if parts.len != 3 {
@@ -425,10 +437,16 @@ export fn decodeUnverified(token: string) -> Result<JwtToken, string> {
         return error("Invalid JWT format: empty header or payload segment")
     }
 
+    return ok(parts)
+}
+
+/// Decodes a JWT without verifying its signature or timestamp claims.
+export fn decodeUnverified(token: string) -> Result<JwtToken, string> {
+    let parts = _splitJwt(token)?
     let header = _parseHeader(parts[0])?
     let payloadBytes = encoding.base64UrlDecode(parts[1])?
     let payloadJson = json.parse(payloadBytes.toString())?
-    let claims = JwtClaims.fromJson(payloadJson)?
+    let claims = JwtClaims._fromJsonInternal(payloadJson, false)?
     let sig = encoding.base64UrlDecode(parts[2])?
     return ok(JwtToken(header, claims, parts[0], parts[1], sig))
 }
@@ -444,17 +462,24 @@ export fn verifyBytes(token: string, secret: Bytes, options: JwtVerifyOptions = 
         return error("JWT verification secret must not be empty")
     }
 
-    let decoded = decodeUnverified(token)?
+    let parts = _splitJwt(token)?
+    let header = _parseHeader(parts[0])?
 
-    if decoded.header.alg != "HS256" {
-        return error("Unsupported JWT algorithm '${decoded.header.alg}': expected 'HS256'")
+    if header.alg != "HS256" {
+        return error("Unsupported JWT algorithm '${header.alg}': expected 'HS256'")
     }
 
-    let signingInput = "${decoded.rawHeader}.${decoded.rawPayload}"
+    let sig = encoding.base64UrlDecode(parts[2])?
+    let signingInput = "${parts[0]}.${parts[1]}"
 
-    if !crypto.hmacSha256Verify(secret, Bytes.fromString(signingInput), decoded.signature) {
+    if !crypto.hmacSha256Verify(secret, Bytes.fromString(signingInput), sig) {
         return error("Invalid JWT signature")
     }
+
+    let payloadBytes = encoding.base64UrlDecode(parts[1])?
+    let payloadJson = json.parse(payloadBytes.toString())?
+    let claims = JwtClaims._fromJsonInternal(payloadJson, false)?
+    let decoded = JwtToken(header, claims, parts[0], parts[1], sig)
 
     let now = options.nowSeconds ?? time.nowSeconds()
 

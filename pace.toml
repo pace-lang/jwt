@@ -1,11 +1,11 @@
 [package]
 name = "jwt"
-version = "0.1.0"
+version = "0.2.0"
 description = "RFC 7519 JSON Web Token (JWT) HS256 signing, verification, and claims validation for Pace"
 license = "MIT"
 authors = ["Pace Team"]
-repository = "https://github.com/pace-lang/pace"
+repository = "https://github.com/pace-lang/jwt"
 keywords = ["jwt", "jws", "auth", "token", "hs256"]
 
 [environment]
-sdk = ">=0.2.0"
+sdk = ">=0.3.0"
