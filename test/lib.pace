@@ -1,6 +1,7 @@
 import jwt as jwt
 import jwt { JwtClaims, JwtVerifyOptions, JwtStringExt }
 import std.encoding as encoding
+import std.json as json
 
 fn main() {
     test("jwt sign and verify round-trip with registered and custom claims", () => {
@@ -104,5 +105,49 @@ fn main() {
 
         let verifiedBytes = token.verifyJwtBytes(Bytes.fromString(secret), JwtVerifyOptions().withNow(1500))!
         assertEq(verifiedBytes.claims.sub ?? "", "u9")
+    })
+
+    test("JwtClaims get* consistency, withClaim registered-key guard, and array aud", () => {
+        let built = JwtClaims().withSub("u1").withIss("auth").withExp(2000).withClaim("role", "member").withClaim("sub", 123).withClaim("exp", "never")
+
+        assertEq(built.getString("sub") ?? "", "u1")
+        assertEq(built.getString("iss") ?? "", "auth")
+        assertEq(built.getInt("exp") ?? 0, 2000)
+        assertEq(built.getString("role") ?? "", "member")
+
+        // Array aud claim (RFC 7519 §4.1.3)
+        let secret = "aud-secret"
+        let multi = JwtClaims().withSub("u2").withAudList(["api", "web"]).withExp(3000)
+        let tok = jwt.sign(multi, secret)!
+        assertOk(jwt.verify(tok, secret, JwtVerifyOptions().withAudience("api").withNow(1000)))
+        assertOk(jwt.verify(tok, secret, JwtVerifyOptions().withAudience("web").withNow(1000)))
+        assertErr(jwt.verify(tok, secret, JwtVerifyOptions().withAudience("mobile").withNow(1000)))
+    })
+
+    test("JwtClaims.fromJson type checks, binary secrets, and malformed segments", () => {
+        assertErr(JwtClaims.fromJson(json.parse("{\"sub\": 123}")!))
+        assertErr(JwtClaims.fromJson(json.parse("{\"iss\": true}")!))
+        assertErr(JwtClaims.fromJson(json.parse("{\"aud\": 99}")!))
+        assertErr(JwtClaims.fromJson(json.parse("{\"aud\": [\"ok\", 42]}")!))
+        assertErr(JwtClaims.fromJson(json.parse("{\"exp\": \"soon\"}")!))
+        assertErr(JwtClaims.fromJson(json.parse("{\"nbf\": \"later\"}")!))
+        assertErr(JwtClaims.fromJson(json.parse("{\"iat\": false}")!))
+        assertErr(JwtClaims.fromJson(json.parse("{\"jti\": 7}")!))
+
+        // Non-UTF-8 binary secret + kid header
+        let binKey = Bytes()
+        binKey.push(0)
+        binKey.push(255)
+        binKey.push(128)
+        binKey.push(42)
+        let tok = jwt.signBytes(JwtClaims().withSub("bin-user"), binKey, "bin-k1")!
+        let okTok = jwt.verifyBytes(tok, binKey)!
+        assertEq(okTok.header.kid ?? "", "bin-k1")
+        assertEq(okTok.claims.sub ?? "", "bin-user")
+
+        // Malformed base64url / JSON header or payload
+        assertErr(jwt.decodeUnverified("!!!.abc.def"))
+        let badJson = encoding.base64UrlEncode(Bytes.fromString("{not-json"), false)
+        assertErr(jwt.decodeUnverified("${badJson}.${badJson}.sig"))
     })
 }

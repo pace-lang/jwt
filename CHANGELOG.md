@@ -2,6 +2,23 @@
 
 All notable changes to `jwt` will be documented in this file.
 
+## [1.0.0] - 2026-12-20
+
+First stable release of `jwt` (pure Pace, zero native dependencies).
+
+### Added
+- RFC 7519 §4.1.3 array `aud` claim support via `JwtClaims.withAudList(audiences)` and `audList`, verified against `JwtVerifyOptions.expectedAud`.
+
+### Fixed
+- Made `JwtClaims.get()` / `getString()` / `getInt()` consistent between freshly built and decoded claims by checking registered fields first.
+- Guarded `JwtClaims.withClaim()` so registered claim keys (`sub`, `iss`, `aud`, `exp`, `nbf`, `iat`, `jti`) update typed fields only when their value type matches RFC 7519.
+
+### Changed
+- Documented `HS256`-only scope, `exp` exclusive (`now - leeway >= exp`), `nbf` inclusive (`now + leeway < nbf`), and negative `leewaySeconds` clamping to `0`.
+
+### Tests
+- Added coverage for `JwtClaims.get*()` consistency, `withClaim()` registered-key type guard, array `aud` claims, `JwtClaims.fromJson()` type errors, non-UTF-8 binary secrets with `kid`, and malformed base64url/JSON segments.
+
 ## [0.2.0] - 2026-12-19
 
 ### Security

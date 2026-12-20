@@ -1,14 +1,15 @@
 import jwt as jwt
-import jwt { JwtClaims, JwtVerifyOptions }
+import jwt { JwtClaims, JwtVerifyOptions, JwtStringExt }
 
 fn main() {
     let secret = "example-signing-secret"
-    let claims = JwtClaims().withSub("user_42").withIss("api.pace.dev").withExpiresIn(3600).withClaim("role", "admin")
+    let claims = JwtClaims().withSub("user_42").withIss("api.pace.dev").withAudList(["api", "web"]).withExpiresIn(3600).withClaim("role", "admin")
 
-    let token = jwt.sign(claims, secret)!
+    let token = jwt.sign(claims, secret, "key-1")!
     println("Signed JWT: ${token}")
 
-    let opts = JwtVerifyOptions().withIssuer("api.pace.dev")
-    let verified = jwt.verify(token, secret, opts)!
-    println("Verified sub=${verified.claims.sub ?? ""}, role=${verified.claims.getString("role") ?? ""}")
+    let opts = JwtVerifyOptions().withIssuer("api.pace.dev").withAudience("web").withLeeway(5)
+    let verified = token.verifyJwt(secret, opts)!
+    println("Verified kid=${verified.header.kid ?? ""}, sub=${verified.claims.sub ?? ""}, role=${verified.claims.getString("role") ?? ""}")
+    println("Expires in: ${verified.expiresIn() ?? 0}s (expired=${verified.isExpired()})")
 }

@@ -1,6 +1,6 @@
 [package]
 name = "jwt"
-version = "0.2.0"
+version = "1.0.0"
 description = "RFC 7519 JSON Web Token (JWT) HS256 signing, verification, and claims validation for Pace"
 license = "MIT"
 authors = ["Pace Team"]
